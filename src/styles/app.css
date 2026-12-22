@@ -227,11 +227,10 @@ button {
   opacity: 1;
 }
 
-.nav-dot {
-  width: 6px;
-  height: 6px;
-  background: currentColor;
-  display: inline-block;
+.nav-mark {
+  width: 16px;
+  height: 12px;
+  display: block;
   flex-shrink: 0;
 }
 

@@ -21,7 +21,16 @@ export function NavBar({ activeView, inverted, onSelect }: NavBarProps) {
         aria-label="Return to 3D Work Space"
         onClick={() => onSelect('work')}
       >
-        <span className="nav-dot" aria-hidden="true" />
+        <svg
+          className="nav-mark"
+          viewBox="6 12 52 40"
+          fill="currentColor"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M6 52V12h11l12 18v20L17 32v20H6Z" />
+          <path d="M58 52V12H47L35 30v20l12-18v20h11Z" />
+        </svg>
         <span className="nav-brand__label">MARCEL // ARCHIVE</span>
       </button>
 
