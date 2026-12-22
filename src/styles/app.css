@@ -105,7 +105,7 @@ button {
 }
 
 .fluid-shader-bg.is-fallback.fluid-shader-bg--about {
-  background: linear-gradient(135deg, #180f08 0%, #4a2c11 100%);
+  background: radial-gradient(circle at 50% 50%, #0d0d10 0%, #000000 78%);
 }
 
 .fluid-shader-bg.is-fallback.fluid-shader-bg--contact {
@@ -846,24 +846,11 @@ button {
 }
 
 .modal-panel--about .wireframe-shell {
-  background: linear-gradient(135deg, rgba(24, 15, 8, 0.84) 0%, rgba(74, 44, 17, 0.58) 100%);
+  border-color: rgba(255, 255, 255, 0.18);
+  background: linear-gradient(135deg, rgba(14, 14, 16, 0.86) 0%, rgba(36, 36, 40, 0.62) 100%);
 }
 
-.modal-panel--contact .wireframe-shell {
-  background: linear-gradient(155deg, rgba(16, 16, 20, 0.86) 0%, rgba(36, 37, 44, 0.66) 100%);
-}
-
-.about-copy {
-  max-width: 56ch;
-  margin-top: clamp(16px, 2.5vh, 28px);
-  font-size: clamp(11px, 1.1vw, 13px);
-  line-height: 1.7;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.88);
-}
-
-.about-bottom {
+.about-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -871,25 +858,59 @@ button {
   gap: clamp(20px, 3vw, 44px);
   margin-top: auto;
   padding-top: 24px;
-  border-top: 1px solid var(--hairline-soft);
 }
 
-.about-portrait {
-  width: min(100%, 196px);
-  aspect-ratio: 4 / 5;
-  border: 1px solid var(--hairline);
-  overflow: hidden;
-  background: #0c0907;
+/* Crisp editorial portrait — matches Smoked Graphite background naturally without ghostly fade */
+.about-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(100%, 204px);
   flex-shrink: 0;
+  will-change: clip-path;
 }
 
-.about-portrait img {
+.about-figure__frame {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: #141416;
+  overflow: hidden;
+}
+
+.about-figure__frame img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 20%;
+  object-position: center 14%;
   display: block;
-  filter: grayscale(1) contrast(1.06) brightness(0.92);
+  opacity: 1;
+  filter: grayscale(1) contrast(1.12) brightness(1.04);
+}
+
+.about-figure__cap {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.48);
+}
+
+.modal-panel--contact .wireframe-shell {
+  background: linear-gradient(155deg, rgba(16, 16, 20, 0.86) 0%, rgba(36, 37, 44, 0.66) 100%);
+}
+
+.about-copy {
+  max-width: 560px;
+  margin-top: clamp(16px, 2.5vh, 28px);
+  font-size: clamp(11px, 1.1vw, 13px);
+  line-height: 1.65;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.88);
 }
 
 .meta-grid {
@@ -1354,8 +1375,8 @@ button {
     grid-template-columns: 92px minmax(0, 1fr);
   }
 
-  .about-portrait {
-    width: 148px;
+  .about-figure {
+    width: 136px;
   }
 
   .contact-links {

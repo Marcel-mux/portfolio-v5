@@ -58,14 +58,14 @@ export function AboutView({ exiting, enterReady }: AboutViewProps) {
             })()
           : [];
 
-      const portrait = shell.querySelector('.about-portrait');
+      const portrait = shell.querySelector('.about-figure');
 
       splitsRef.current = splits;
       targetsRef.current = { words, bio, lists, portrait };
 
       if (!didRevealRef.current) {
         gsap.set([...words, ...bio, ...lists], { yPercent: 112 });
-        if (portrait) gsap.set(portrait, { opacity: 0, clipPath: 'inset(100% 0% 0% 0%)' });
+        if (portrait) gsap.set(portrait, { clipPath: 'inset(100% 0% 0% 0%)' });
       }
     };
 
@@ -103,6 +103,10 @@ export function AboutView({ exiting, enterReady }: AboutViewProps) {
       didRevealRef.current = true;
       tl = gsap.timeline();
 
+      if (portrait) {
+        tl.to(portrait, { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.72, ease: 'expo.out' }, 0.14);
+      }
+
       if (words.length > 0) {
         tl.add(() => {
           fringeTimer?.kill();
@@ -116,20 +120,11 @@ export function AboutView({ exiting, enterReady }: AboutViewProps) {
         tl.to(bio, { yPercent: 0, duration: 0.64, stagger: 0.048, ease: 'expo.out' }, 0.10);
       }
 
-      if (portrait) {
-        tl.to(
-          portrait,
-          { opacity: 1, clipPath: 'inset(0% 0% 0% 0%)', duration: 0.72, ease: 'expo.out' },
-          0.14
-        );
-      }
-
       if (lists.length > 0) {
         tl.to(lists, { yPercent: 0, duration: 0.56, stagger: 0.028, ease: 'expo.out' }, 0.16);
       }
     };
 
-    // Wait a tick if fonts/SplitText are still initializing on cold direct `#about` load
     if (document.fonts && document.fonts.status !== 'loaded') {
       document.fonts.ready.then(() => window.requestAnimationFrame(play));
     } else {
@@ -146,7 +141,7 @@ export function AboutView({ exiting, enterReady }: AboutViewProps) {
 
   useEffect(() => {
     if (!exiting || !shellRef.current) return;
-    const nodes = shellRef.current.querySelectorAll('.display-title, .about-copy, .about-portrait, .meta-label, .meta-list li');
+    const nodes = shellRef.current.querySelectorAll('.display-title, .about-copy, .about-figure, .meta-label, .meta-list li');
     const tween = gsap.to(nodes, { y: -8, opacity: 0, duration: 0.22, stagger: 0.01, ease: 'power2.in' });
     return () => {
       tween.kill();
@@ -156,7 +151,7 @@ export function AboutView({ exiting, enterReady }: AboutViewProps) {
   return (
     <section className="modal-panel modal-panel--about" aria-label="About Marcelino M. Turangan">
       <div ref={shellRef} className="wireframe-shell">
-        <div>
+        <div className="about-head">
           <h1
             ref={wordmarkRef}
             className={`display-title has-fringe${fringeActive ? ' is-fringed' : ''}`}
@@ -168,13 +163,19 @@ export function AboutView({ exiting, enterReady }: AboutViewProps) {
           </p>
         </div>
 
-        <div className="about-bottom">
-          <div className="about-portrait">
-            <img
-              src={SITE_META.portrait}
-              alt={`Monochrome portrait of ${SITE_META.fullName}`}
-            />
-          </div>
+        <div className="about-footer">
+          <figure className="about-figure">
+            <div className="about-figure__frame">
+              <img
+                src={SITE_META.portrait}
+                alt={`Portrait of ${SITE_META.fullName}`}
+              />
+            </div>
+            <figcaption className="about-figure__cap">
+              <span>FIG. 01</span>
+              <span>{SITE_META.location}</span>
+            </figcaption>
+          </figure>
 
           <div className="meta-grid">
             <div className="meta-row">

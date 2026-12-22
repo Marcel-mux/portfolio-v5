@@ -15,7 +15,7 @@ interface CurtainTransitionProps {
 }
 
 const CURTAIN_COLORS: Record<ViewKey, string> = {
-  about: 'var(--curtain-about)',     // #4a2c11 warm umber (exact HTML demo)
+  about: 'var(--curtain-about)',     // #1a1b1f smoked graphite
   contact: 'var(--curtain-contact)', // #222328 slate charcoal
   work: 'var(--curtain-work)',       // #06080e deep obsidian
 };

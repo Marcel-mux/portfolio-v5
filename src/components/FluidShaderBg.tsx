@@ -26,11 +26,11 @@ const VIEW_PALETTES: Record<ViewKey, Palette> = {
     intensity: 0.44,
   },
   about: {
-    base: [0.028, 0.014, 0.006],
-    mid: [0.16, 0.088, 0.036],
-    glow: [0.46, 0.27, 0.11],
-    accent: [0.62, 0.37, 0.15],
-    intensity: 0.56,
+    base: [0.0, 0.0, 0.0],
+    mid: [0.020, 0.020, 0.026],
+    glow: [0.10, 0.10, 0.12],
+    accent: [0.08, 0.08, 0.10],
+    intensity: 0.28,
   },
   contact: {
     base: [0.008, 0.008, 0.012],
