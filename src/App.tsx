@@ -169,6 +169,7 @@ export function App() {
           onResetToast={() => showToast('CAMERA RESET TO ORIGIN')}
           mode={galleryMode}
           instantAmbient={phase === 'covered' || phase === 'entering'}
+          entering={phase === 'entering'}
           ready={bootRevealing}
         />
         {activeView === 'about' && (

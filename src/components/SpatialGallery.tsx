@@ -20,6 +20,8 @@ interface SpatialGalleryProps {
   mode: 'interactive' | 'ambient' | 'paused';
   /** Skip blur transition while hidden behind opaque shutter/curtain to eliminate frame dips */
   instantAmbient?: boolean;
+  /** True right as the shutter aperture begins parting so optical zoom-settle runs visibly */
+  entering?: boolean;
   ready: boolean;
 }
 
@@ -49,6 +51,7 @@ export function SpatialGallery({
   onResetToast,
   mode,
   instantAmbient = false,
+  entering = false,
   ready,
 }: SpatialGalleryProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -78,6 +81,23 @@ export function SpatialGallery({
   const activePointers = useRef<Map<number, { x: number; y: number }>>(new Map());
   const modeRef = useRef(mode);
   modeRef.current = mode;
+
+  // Optical aperture zoom-settle synced right as shutter blades part open into 3D Work space
+  useEffect(() => {
+    if (!entering || mode !== 'interactive') return;
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const stageEl = containerRef.current?.querySelector('.spatial-stage');
+    if (prefersReduced || !stageEl) return;
+
+    const tween = gsap.fromTo(
+      stageEl,
+      { scale: 1.07 },
+      { scale: 1, duration: 0.72, ease: 'expo.out', clearProps: 'transform' }
+    );
+    return () => {
+      tween.kill();
+    };
+  }, [entering, mode]);
 
   // Reveal cloud after boot veil clears
   useEffect(() => {

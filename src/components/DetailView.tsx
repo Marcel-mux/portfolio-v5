@@ -84,14 +84,14 @@ export function DetailView({
       })
         .to(curtain, {
           scaleY: 1,
-          duration: 0.42,
+          duration: 0.36,
           ease: 'expo.inOut',
         })
         .add(() => {
           onTriggerFlash?.();
           onChangeIndex(nextIdx);
         })
-        .to({}, { duration: 0.04 })
+        .to({}, { duration: 0.06 })
         .set(curtain, { transformOrigin: 'top center' })
         .to(curtain, {
           scaleY: 0,
@@ -194,11 +194,17 @@ export function DetailView({
     } else {
       tl = gsap.timeline();
       tl.set(revealTargets, { yPercent: 112 }, 0)
-        .add(triggerFringePulse, 0.06)
+        .fromTo(
+          imgWrap,
+          { scale: 1.055 },
+          { scale: 1, duration: 0.72, ease: 'expo.out', clearProps: 'transform' },
+          0.02
+        )
+        .add(triggerFringePulse, 0.08)
         .to(
           revealTargets,
-          { yPercent: 0, duration: 0.54, stagger: 0.022, ease: 'expo.out' },
-          0.08
+          { yPercent: 0, duration: 0.56, stagger: 0.022, ease: 'expo.out' },
+          0.10
         );
     }
 
@@ -365,37 +371,74 @@ export function DetailView({
         </div>
       </div>
 
-      <div ref={barRef} className="detail-bottom-bar">
-        <div className="detail-nav-group">
-          <button type="button" className="detail-action-btn" onClick={handleAnimatedClose}>
-            [ CLOSE ]
-          </button>
+      <div ref={barRef} className="detail-dock" role="toolbar" aria-label="Case study controls">
+        {/* Top razor progress indicator (always visible, shines especially on mobile) */}
+        <div className="detail-dock__rail" aria-hidden="true">
+          <div
+            className="detail-dock__rail-fill"
+            style={{ transform: `scaleX(${(index + 1) / projects.length})` }}
+          />
+        </div>
+
+        <div className="detail-dock__left">
           <button
             type="button"
-            className="detail-action-btn"
+            className="dock-btn dock-btn--close"
+            onClick={handleAnimatedClose}
+            aria-label="Close case study"
+          >
+            <svg className="dock-icon dock-icon--close" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M2.5 2.5L11.5 11.5M11.5 2.5L2.5 11.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="square" />
+            </svg>
+            <span className="dock-btn__label">CLOSE</span>
+            <kbd className="dock-kbd" aria-hidden="true">ESC</kbd>
+          </button>
+
+          <button
+            type="button"
+            className={`dock-btn dock-btn--info${showDetails ? ' is-open' : ''}`}
             aria-expanded={showDetails}
             onClick={() => setShowDetails((v) => !v)}
           >
-            {showDetails ? '[ HIDE INFO ]' : '[ INFO ]'}
+            <svg className="dock-icon dock-icon--plus" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M2 7H12" stroke="currentColor" strokeWidth="1.4" strokeLinecap="square" />
+              <path className="dock-icon__vert" d="M7 2V12" stroke="currentColor" strokeWidth="1.4" strokeLinecap="square" />
+            </svg>
+            <span className="dock-btn__label">{showDetails ? 'HIDE' : 'INFO'}</span>
           </button>
         </div>
 
-        <div className="detail-nav-group">
+        <div className="detail-dock__index" aria-hidden="true">
+          <span className="detail-dock__count">
+            {project.index}
+            <span className="detail-dock__slash">/</span>
+            {String(projects.length).padStart(2, '0')}
+          </span>
+        </div>
+
+        <div className="detail-dock__right">
           <button
             type="button"
-            className="detail-action-btn"
+            className="dock-btn dock-btn--prev"
             onClick={prev}
             aria-label="Previous project"
           >
-            ← PREV
+            <svg className="dock-icon dock-icon--arrow-prev" viewBox="0 0 16 12" fill="none" aria-hidden="true">
+              <path d="M14.5 6H2M6 1.5L1.5 6L6 10.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="square" />
+            </svg>
+            <span className="dock-btn__label dock-btn__label--nav">PREV</span>
           </button>
+
           <button
             type="button"
-            className="detail-action-btn"
+            className="dock-btn dock-btn--next"
             onClick={next}
             aria-label="Next project"
           >
-            NEXT →
+            <span className="dock-btn__label dock-btn__label--nav">NEXT</span>
+            <svg className="dock-icon dock-icon--arrow-next" viewBox="0 0 16 12" fill="none" aria-hidden="true">
+              <path d="M1.5 6H14M10 1.5L14.5 6L10 10.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="square" />
+            </svg>
           </button>
         </div>
       </div>

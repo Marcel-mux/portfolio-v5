@@ -107,6 +107,15 @@ export function AboutView({ exiting, enterReady }: AboutViewProps) {
         tl.to(portrait, { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.72, ease: 'expo.out' }, 0.14);
       }
 
+      if (shellRef.current) {
+        tl.fromTo(
+          shellRef.current,
+          { scale: 1.032, y: 14 },
+          { scale: 1, y: 0, duration: 0.68, ease: 'expo.out', clearProps: 'transform' },
+          0
+        );
+      }
+
       if (words.length > 0) {
         tl.add(() => {
           fringeTimer?.kill();

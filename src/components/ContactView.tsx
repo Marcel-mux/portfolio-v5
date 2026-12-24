@@ -102,6 +102,15 @@ export function ContactView({ exiting, enterReady, onNotify }: ContactViewProps)
       didRevealRef.current = true;
       tl = gsap.timeline();
 
+      if (shellRef.current) {
+        tl.fromTo(
+          shellRef.current,
+          { scale: 1.032, y: 14 },
+          { scale: 1, y: 0, duration: 0.68, ease: 'expo.out', clearProps: 'transform' },
+          0
+        );
+      }
+
       if (words.length > 0) {
         tl.add(() => {
           fringeTimer?.kill();
