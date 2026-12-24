@@ -5,7 +5,7 @@ Swiss editorial, dark-mode brutalist interactive portfolio built as a 3D infinit
 ## Stack
 
 - **Framework:** React 19 + TypeScript + Vite 6
-- **Animation:** GSAP 3.15 (`timeline`, `SplitText`, `Flip`)
+- **Animation:** GSAP 3.13 (`timeline`, `SplitText`, `Flip`)
 - **WebGL Shader:** OGL (`FluidShaderBg` domain-warped FBM gradient shader)
 - **Typography:** `@fontsource/archivo-black` & `@fontsource/space-mono` (self-hosted)
 

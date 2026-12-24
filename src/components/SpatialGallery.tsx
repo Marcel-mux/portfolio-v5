@@ -79,6 +79,19 @@ export function SpatialGallery({
   const modeRef = useRef(mode);
   modeRef.current = mode;
 
+  // Clear stuck hover/drag state whenever leaving interactive gallery mode
+  useEffect(() => {
+    if (mode !== 'interactive') {
+      const c = cam.current;
+      c.hoveredIdx = -1;
+      c.hoveringTile = false;
+      c.pointerDown = false;
+      c.pinchDist = 0;
+      activePointers.current.clear();
+      setDragging(false);
+    }
+  }, [mode]);
+
   // Reveal cloud after boot veil clears
   useEffect(() => {
     if (!ready) return;
@@ -107,18 +120,56 @@ export function SpatialGallery({
     const lastBlur = new Float32Array(SPATIAL_SLOTS.length).fill(-1);
     const lastClickable = new Int8Array(SPATIAL_SLOTS.length).fill(-1);
     const lastCalloutVisible = new Int8Array(SPATIAL_SLOTS.length).fill(-1);
+    const lastCalloutEl = new Array<HTMLButtonElement | null>(SPATIAL_SLOTS.length).fill(null);
     const lastSide = new Array<string>(SPATIAL_SLOTS.length).fill('');
     const lastHover = new Int8Array(SPATIAL_SLOTS.length).fill(-1);
+    const slotCenterX = new Float32Array(SPATIAL_SLOTS.length);
+    const slotCenterY = new Float32Array(SPATIAL_SLOTS.length);
+    const slotHalfW = new Float32Array(SPATIAL_SLOTS.length);
+    const slotHalfH = new Float32Array(SPATIAL_SLOTS.length);
+    const slotSx = new Float32Array(SPATIAL_SLOTS.length);
+    const slotSy = new Float32Array(SPATIAL_SLOTS.length);
     const candidates: Array<{ i: number; score: number; projectIndex: number }> = [];
+    const placedBoxes: Array<{ l: number; t: number; r: number; b: number }> = [];
     const activeSet = new Set<number>();
     const usedProjects = new Set<number>();
     let lastFocusedIdx = -1;
+    let lastMode: SpatialGalleryProps['mode'] | '' = '';
     let rafId = 0;
     let lastTime = performance.now();
     const startTime = lastTime;
     let lastMobileScale = -1;
+    let pageVisible = !document.hidden;
+
+    const SIDES = ['bottom-right', 'bottom-left', 'top-right', 'top-left'] as const;
+
+    const getCalloutBox = (
+      side: (typeof SIDES)[number],
+      cx: number,
+      cy: number,
+      hw: number,
+      hh: number,
+      labelW: number,
+      labelH: number,
+      stemW: number,
+      stemH: number
+    ) => {
+      const horizRight = side.endsWith('right');
+      const vertBottom = side.startsWith('bottom');
+      const ax = horizRight ? cx + hw : cx - hw;
+      const ay = vertBottom ? cy + hh * 0.12 : cy - hh * 0.12;
+      const l = horizRight ? ax + stemW - 4 : ax - stemW - labelW;
+      const r = horizRight ? ax + stemW + labelW : ax - stemW + 4;
+      const t = vertBottom ? ay + stemH - labelH : ay - stemH - labelH;
+      const b = vertBottom ? ay + stemH + 2 : ay - stemH + 2;
+      return { l, t, r, b };
+    };
 
     const tick = (now: number) => {
+      if (!pageVisible) {
+        rafId = 0;
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));
       lastTime = now;
       const t = prefersReduced ? 0 : (now - startTime) * 0.00045;
@@ -129,7 +180,19 @@ export function SpatialGallery({
       const vh = window.innerHeight;
       const mobileScale = vw < 560 ? 0.68 : vw < 920 ? 0.85 : 1;
       const scaleChanged = mobileScale !== lastMobileScale;
+      const modeChanged = m !== lastMode;
       if (scaleChanged) lastMobileScale = mobileScale;
+      if (modeChanged) lastMode = m;
+
+      // Skip DOM churn when covered by DetailView and camera is already settled
+      const camSettled =
+        Math.abs(c.targetX - c.x) < 0.05 &&
+        Math.abs(c.targetY - c.y) < 0.05 &&
+        Math.abs(c.targetZ - c.z) < 0.05;
+      if (m === 'paused' && !scaleChanged && !modeChanged && camSettled && c.introProgress >= 1) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
 
       if (!prefersReduced && !c.pointerDown && m !== 'paused' && c.introProgress >= 1) {
         if (m === 'interactive' && !c.hoveringTile) {
@@ -148,6 +211,15 @@ export function SpatialGallery({
       const spanX = WORLD.spanX * mobileScale;
       const spanY = WORLD.spanY * mobileScale;
       const maxCallouts = vw < 640 ? 2 : 3;
+      const isNarrow = vw < 640;
+      const stemW = isNarrow ? 18 : 28;
+      const stemH = isNarrow ? 26 : 40;
+      const labelW = isNarrow ? 132 : 196;
+      const labelH = isNarrow ? 44 : 54;
+      const safeTop = isNarrow ? 64 : 74;
+      const safeBottom = vh - (vw < 500 ? 78 : 96);
+      const safeLeft = isNarrow ? 10 : 14;
+      const safeRight = vw - (isNarrow ? 10 : 14);
       candidates.length = 0;
       let bestFocusIdx = -1;
       let bestFocusScore = Infinity;
@@ -157,6 +229,13 @@ export function SpatialGallery({
         const el = tileRefs.current[i];
         const callout = calloutRefs.current[i];
         if (!el) continue;
+
+        if (callout && lastCalloutEl[i] !== callout) {
+          lastCalloutEl[i] = callout;
+          lastCalloutVisible[i] = -1;
+          lastSide[i] = '';
+          lastHover[i] = -1;
+        }
 
         const w = Math.round(slot.width * mobileScale);
         const h = Math.round(w / slot.aspect);
@@ -220,30 +299,22 @@ export function SpatialGallery({
           el.style.filter = quantBlur > 0.4 ? `blur(${quantBlur.toFixed(1)}px)` : 'none';
         }
 
-        // Track anchor position & eligibility for the capped 2-3 editorial callouts
+        // Cache screen metrics for smart collision-free callout orientation
+        const halfW = w * renderScale * 0.5;
+        const halfH = h * renderScale * 0.5;
+        const screenCenterX = vw * 0.5 + sx;
+        const screenCenterY = vh * 0.5 + sy;
+        slotSx[i] = sx;
+        slotSy[i] = sy;
+        slotHalfW[i] = halfW;
+        slotHalfH[i] = halfH;
+        slotCenterX[i] = screenCenterX;
+        slotCenterY[i] = screenCenterY;
+
         if (callout) {
-          const halfW = w * scale * 0.5;
-          const halfH = h * scale * 0.5;
-          const screenCenterX = vw * 0.5 + sx;
-          const screenCenterY = vh * 0.5 + sy;
-
-          const reserveX = vw < 640 ? 156 : 196;
-          const horiz = screenCenterX + halfW + reserveX > vw ? 'left' : 'right';
-          const vert = screenCenterY + halfH * 0.3 + 52 > vh - 46 ? 'top' : 'bottom';
-          const sideKey = `${vert}-${horiz}`;
-
-          const anchorX = horiz === 'right' ? sx + halfW : sx - halfW;
-          const anchorY = vert === 'bottom' ? sy + halfH * 0.12 : sy - halfH * 0.12;
-
-          callout.style.transform = `translate3d(${anchorX.toFixed(1)}px, ${anchorY.toFixed(1)}px, 0)`;
           callout.style.zIndex = String(Math.round(2200 - wz * 0.4));
 
-          if (lastSide[i] !== sideKey) {
-            lastSide[i] = sideKey;
-            callout.dataset.side = sideKey;
-          }
-
-          const isHovered = c.hoveredIdx === i ? 1 : 0;
+          const isHovered = m === 'interactive' && c.hoveredIdx === i ? 1 : 0;
           if (lastHover[i] !== isHovered) {
             lastHover[i] = isHovered;
             callout.dataset.hovered = isHovered ? 'true' : 'false';
@@ -251,12 +322,18 @@ export function SpatialGallery({
           }
 
           const cardInViewport =
-            screenCenterX + halfW > 24 &&
-            screenCenterX - halfW < vw - 24 &&
-            screenCenterY + halfH > 62 &&
-            screenCenterY - halfH < vh - 68;
+            screenCenterX + halfW > 20 &&
+            screenCenterX - halfW < vw - 20 &&
+            screenCenterY + halfH > 58 &&
+            screenCenterY - halfH < vh - 64;
 
-          if (isClickable && cardInViewport && intro > 0.82 && (wz < 1060 || isHovered)) {
+          if (
+            m === 'interactive' &&
+            (isClickable || isHovered) &&
+            cardInViewport &&
+            intro > 0.82 &&
+            (wz < 1060 || isHovered)
+          ) {
             const stickiness = lastCalloutVisible[i] === 1 ? -130 : 0;
             const score = isHovered ? -10000 : distFromFocus + Math.hypot(sx, sy) * 0.42 + stickiness;
             candidates.push({ i, score, projectIndex: slot.projectIndex });
@@ -272,15 +349,80 @@ export function SpatialGallery({
         }
       }
 
-      // Select ONLY the top 2–3 distinct projects (plus any hovered card) so screen stays calm & uncluttered
+      // Select top 2–3 distinct projects (plus hovered/focused) and place each callout without colliding
       candidates.sort((a, b) => a.score - b.score);
       activeSet.clear();
       usedProjects.clear();
+      placedBoxes.length = 0;
+
       for (let k = 0; k < candidates.length && activeSet.size < maxCallouts; k++) {
         const cand = candidates[k];
-        if (!usedProjects.has(cand.projectIndex) || cand.i === c.hoveredIdx) {
-          activeSet.add(cand.i);
-          usedProjects.add(cand.projectIndex);
+        const i = cand.i;
+        if (usedProjects.has(cand.projectIndex) && i !== c.hoveredIdx) continue;
+
+        const cx = slotCenterX[i];
+        const cy = slotCenterY[i];
+        const hw = slotHalfW[i];
+        const hh = slotHalfH[i];
+
+        // Choose best quadrant avoiding viewport edges, nav, HUD, and already-placed callouts
+        let bestSide: (typeof SIDES)[number] = 'bottom-right';
+        let bestPenalty = Infinity;
+        let bestBox = getCalloutBox('bottom-right', cx, cy, hw, hh, labelW, labelH, stemW, stemH);
+
+        for (const side of SIDES) {
+          const box = getCalloutBox(side, cx, cy, hw, hh, labelW, labelH, stemW, stemH);
+          let penalty = 0;
+          // Sticky preference reduces rapid flipping when card passes near center
+          if (lastSide[i] === side) penalty -= 80;
+          // Hard preference against clipping outside viewport / nav / HUD
+          if (box.l < safeLeft) penalty += 5000 + (safeLeft - box.l) * 80;
+          if (box.r > safeRight) penalty += 5000 + (box.r - safeRight) * 80;
+          if (box.t < safeTop) penalty += 5000 + (safeTop - box.t) * 80;
+          if (box.b > safeBottom) penalty += 5000 + (box.b - safeBottom) * 80;
+          for (const other of placedBoxes) {
+            const ox = Math.max(0, Math.min(box.r, other.r) - Math.max(box.l, other.l) + 12);
+            const oy = Math.max(0, Math.min(box.b, other.b) - Math.max(box.t, other.t) + 10);
+            if (ox > 0 && oy > 0) penalty += 3000 + ox * oy * 1.4;
+          }
+          // Penalize overlapping the foreground card sitting under a different slot
+          for (let j = 0; j < SPATIAL_SLOTS.length; j++) {
+            if (j === i) continue;
+            const oEl = tileRefs.current[j];
+            if (!oEl || oEl.dataset.clickable !== 'true') continue;
+            const cl = slotCenterX[j] - slotHalfW[j];
+            const cr = slotCenterX[j] + slotHalfW[j];
+            const ct = slotCenterY[j] - slotHalfH[j];
+            const cb = slotCenterY[j] + slotHalfH[j];
+            const ox = Math.max(0, Math.min(box.r, cr) - Math.max(box.l, cl));
+            const oy = Math.max(0, Math.min(box.b, cb) - Math.max(box.t, ct));
+            if (ox > 0 && oy > 0) penalty += ox * oy * 0.04;
+          }
+          if (penalty < bestPenalty) {
+            bestPenalty = penalty;
+            bestSide = side;
+            bestBox = box;
+          }
+        }
+
+        // Skip non-hovered candidates if every quadrant clips off-screen or collides with an active callout
+        if (i !== c.hoveredIdx && bestPenalty >= 3000) continue;
+
+        activeSet.add(i);
+        usedProjects.add(cand.projectIndex);
+        placedBoxes.push(bestBox);
+
+        const callout = calloutRefs.current[i];
+        if (callout) {
+          const horizRight = bestSide.endsWith('right');
+          const vertBottom = bestSide.startsWith('bottom');
+          const anchorX = horizRight ? slotSx[i] + hw : slotSx[i] - hw;
+          const anchorY = vertBottom ? slotSy[i] + hh * 0.12 : slotSy[i] - hh * 0.12;
+          callout.style.transform = `translate3d(${anchorX.toFixed(1)}px, ${anchorY.toFixed(1)}px, 0)`;
+          if (lastSide[i] !== bestSide) {
+            lastSide[i] = bestSide;
+            callout.dataset.side = bestSide;
+          }
         }
       }
 
@@ -311,8 +453,23 @@ export function SpatialGallery({
       rafId = window.requestAnimationFrame(tick);
     };
 
+    const onVisibilityChange = () => {
+      pageVisible = !document.hidden;
+      if (pageVisible) {
+        lastTime = performance.now();
+        if (rafId === 0) rafId = window.requestAnimationFrame(tick);
+      } else if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   useEffect(() => {
@@ -348,6 +505,56 @@ export function SpatialGallery({
     return () => window.removeEventListener('keydown', onKey);
   }, [onResetToast]);
 
+  // Track active drags on window so dragging fast past the viewport edge stays buttery without swallowing card clicks
+  useEffect(() => {
+    const onWinMove = (e: PointerEvent) => {
+      const c = cam.current;
+      if (modeRef.current !== 'interactive' || !activePointers.current.has(e.pointerId)) return;
+      activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.current.size === 2) {
+        const pts = Array.from(activePointers.current.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        if (c.pinchDist > 0) {
+          c.targetZ += (dist - c.pinchDist) * 2.5;
+        }
+        c.pinchDist = dist;
+        c.pointerDist = DRAG_THRESHOLD_PX + 10;
+        return;
+      }
+
+      const dx = e.clientX - c.lastX;
+      const dy = e.clientY - c.lastY;
+      c.lastX = e.clientX;
+      c.lastY = e.clientY;
+      c.pointerDist = Math.max(
+        c.pointerDist,
+        Math.hypot(e.clientX - c.pointerDownX, e.clientY - c.pointerDownY)
+      );
+      c.targetX += dx * 1.45;
+      c.targetY += dy * 1.45;
+    };
+
+    const onWinUp = (e: PointerEvent) => {
+      if (!activePointers.current.has(e.pointerId)) return;
+      activePointers.current.delete(e.pointerId);
+      if (activePointers.current.size === 0) {
+        cam.current.pointerDown = false;
+        cam.current.pinchDist = 0;
+        setDragging(false);
+      }
+    };
+
+    window.addEventListener('pointermove', onWinMove);
+    window.addEventListener('pointerup', onWinUp);
+    window.addEventListener('pointercancel', onWinUp);
+    return () => {
+      window.removeEventListener('pointermove', onWinMove);
+      window.removeEventListener('pointerup', onWinUp);
+      window.removeEventListener('pointercancel', onWinUp);
+    };
+  }, []);
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (modeRef.current !== 'interactive') return;
     activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -363,40 +570,6 @@ export function SpatialGallery({
       c.pinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
     }
     setDragging(true);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const c = cam.current;
-    if (modeRef.current !== 'interactive' || !activePointers.current.has(e.pointerId)) return;
-    activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-    if (activePointers.current.size === 2) {
-      const pts = Array.from(activePointers.current.values());
-      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-      if (c.pinchDist > 0) {
-        c.targetZ += (dist - c.pinchDist) * 2.5;
-      }
-      c.pinchDist = dist;
-      c.pointerDist = DRAG_THRESHOLD_PX + 10;
-      return;
-    }
-
-    const dx = e.clientX - c.lastX;
-    const dy = e.clientY - c.lastY;
-    c.lastX = e.clientX;
-    c.lastY = e.clientY;
-    c.pointerDist = Math.max(c.pointerDist, Math.hypot(e.clientX - c.pointerDownX, e.clientY - c.pointerDownY));
-    c.targetX += dx * 1.45;
-    c.targetY += dy * 1.45;
-  };
-
-  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    activePointers.current.delete(e.pointerId);
-    if (activePointers.current.size === 0) {
-      cam.current.pointerDown = false;
-      cam.current.pinchDist = 0;
-      setDragging(false);
-    }
   };
 
   const handleStepZoom = (delta: number, e: React.MouseEvent<HTMLButtonElement>) => {
@@ -457,10 +630,6 @@ export function SpatialGallery({
       aria-label="3D Spatial Portfolio Gallery"
       aria-hidden={isAmbient ? true : undefined}
       onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
-      onPointerLeave={handlePointerUp}
     >
       <h1 className="spatial-sr-only">
         MARCEL — Selected Systems, AI Infrastructure, and Web Works
@@ -478,6 +647,10 @@ export function SpatialGallery({
               type="button"
               data-flip-id={`project-${project.slug}`}
               className="spatial-card"
+              style={{
+                width: `${slot.width}px`,
+                height: `${Math.round(slot.width / slot.aspect)}px`,
+              }}
               tabIndex={showHud && i < 8 ? 0 : -1}
               aria-label={`Open project ${project.index} ${project.fullTitle}`}
               onClick={(e) => openIfTap(slot.projectIndex, e.currentTarget)}
@@ -489,7 +662,7 @@ export function SpatialGallery({
               <img
                 src={project.poster}
                 alt={project.posterAlt}
-                loading={i < 5 ? 'eager' : 'lazy'}
+                loading="eager"
                 decoding="async"
                 draggable={false}
               />
@@ -497,106 +670,107 @@ export function SpatialGallery({
           );
         })}
 
-        {/* Unscaled external leader-line + title box callouts anchored OUTSIDE each clickable work */}
-        {showHud &&
-          SPATIAL_SLOTS.map((slot, i) => {
-            const project: ProjectEntry = PROJECTS[slot.projectIndex];
-            return (
-              <button
-                key={`c-${slot.id}`}
-                ref={(el) => {
-                  calloutRefs.current[i] = el;
-                }}
-                type="button"
-                className="spatial-callout"
-                data-visible="false"
-                data-side="bottom-right"
-                tabIndex={-1}
-                aria-hidden="true"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={() => {
-                  cam.current.pointerDist = 0;
-                  openIfTap(slot.projectIndex, tileRefs.current[i]);
-                }}
-                onMouseEnter={() => setHoveredSlot(i, project)}
-                onMouseLeave={() => setHoveredSlot(-1, null)}
-              >
-                <span className="callout__dot" />
-                <svg className="callout__stem-svg" viewBox="0 0 28 40" fill="none" preserveAspectRatio="none">
-                  <line
-                    className="callout__stem"
-                    x1="0"
-                    y1="0"
-                    x2="28"
-                    y2="40"
-                    pathLength="1"
-                  />
-                </svg>
-                <span className="callout__body">
-                  <span className="callout__text-clip">
-                    <span className="callout__title has-fringe-hover">{project.displayTitle}</span>
-                  </span>
-                  <span className="callout__text-clip">
-                    <span className="callout__sub">
-                      {project.index} · {project.category} <span className="callout__arrow">↗</span>
-                    </span>
-                  </span>
-                  <span className="callout__baseline" />
+        {/* Keep callouts mounted so cached visibility state never desyncs across view switches */}
+        {SPATIAL_SLOTS.map((slot, i) => {
+          const project: ProjectEntry = PROJECTS[slot.projectIndex];
+          return (
+            <button
+              key={`c-${slot.id}`}
+              ref={(el) => {
+                calloutRefs.current[i] = el;
+              }}
+              type="button"
+              className="spatial-callout"
+              data-visible="false"
+              data-side="bottom-right"
+              tabIndex={-1}
+              aria-hidden="true"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => {
+                cam.current.pointerDist = 0;
+                openIfTap(slot.projectIndex, tileRefs.current[i]);
+              }}
+              onMouseEnter={() => setHoveredSlot(i, project)}
+              onMouseLeave={() => setHoveredSlot(-1, null)}
+            >
+              <span className="callout__dot" />
+              <svg className="callout__stem-svg" viewBox="0 0 28 40" fill="none" preserveAspectRatio="none">
+                <line
+                  className="callout__stem"
+                  x1="0"
+                  y1="0"
+                  x2="28"
+                  y2="40"
+                  pathLength="1"
+                />
+              </svg>
+              <span className="callout__body">
+                <span className="callout__text-clip">
+                  <span className="callout__title has-fringe-hover">{project.displayTitle}</span>
                 </span>
-              </button>
-            );
-          })}
+                <span className="callout__text-clip">
+                  <span className="callout__sub">
+                    {project.index} · {project.category} <span className="callout__arrow">↗</span>
+                  </span>
+                </span>
+                <span className="callout__baseline" />
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      {showHud && (
-        <div className="work-hud">
-          <div className="hud-controls">
-            <button
-              type="button"
-              className="hud-btn"
-              aria-label="Zoom out"
-              onClick={(e) => handleStepZoom(-260, e)}
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              - Z
-            </button>
-            <button
-              type="button"
-              className="hud-btn"
-              aria-label="Zoom in"
-              onClick={(e) => handleStepZoom(260, e)}
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              + Z
-            </button>
-            <button
-              type="button"
-              className="hud-btn"
-              onClick={handleResetView}
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              RESET
-            </button>
-            <button
-              type="button"
-              className="hud-btn"
-              onClick={handleOpenFeatured}
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              OPEN 01
-            </button>
-          </div>
-
-          <div className="hud-instructions" aria-hidden="true">
-            <div className="hud-legend">
-              <span className="hud-legend-icon" />
-              <span>LABELED = CLICK</span>
-            </div>
-            <div>DRAG TO MOVE</div>
-            <div>SCROLL TO ZOOM</div>
-          </div>
+      <div className={`work-hud${showHud ? '' : ' is-hidden'}`} aria-hidden={!showHud || undefined}>
+        <div className="hud-controls">
+          <button
+            type="button"
+            className="hud-btn"
+            aria-label="Zoom out"
+            tabIndex={showHud ? 0 : -1}
+            onClick={(e) => handleStepZoom(-260, e)}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            - Z
+          </button>
+          <button
+            type="button"
+            className="hud-btn"
+            aria-label="Zoom in"
+            tabIndex={showHud ? 0 : -1}
+            onClick={(e) => handleStepZoom(260, e)}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            + Z
+          </button>
+          <button
+            type="button"
+            className="hud-btn"
+            tabIndex={showHud ? 0 : -1}
+            onClick={handleResetView}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            RESET
+          </button>
+          <button
+            type="button"
+            className="hud-btn"
+            tabIndex={showHud ? 0 : -1}
+            onClick={handleOpenFeatured}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            OPEN 01
+          </button>
         </div>
-      )}
+
+        <div className="hud-instructions" aria-hidden="true">
+          <div className="hud-legend">
+            <span className="hud-legend-icon" />
+            <span>LABELED = CLICK</span>
+          </div>
+          <div>DRAG TO MOVE</div>
+          <div>SCROLL TO ZOOM</div>
+        </div>
+      </div>
     </section>
   );
 }

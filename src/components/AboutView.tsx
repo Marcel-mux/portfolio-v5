@@ -146,6 +146,7 @@ export function AboutView({ exiting, enterReady }: AboutViewProps) {
 
   useEffect(() => {
     if (!exiting || !shellRef.current) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const nodes = shellRef.current.querySelectorAll('.display-title, .about-copy, .about-portrait, .meta-label, .meta-list li');
     const tween = gsap.to(nodes, { y: -8, opacity: 0, duration: 0.22, stagger: 0.01, ease: 'power2.in' });
     return () => {

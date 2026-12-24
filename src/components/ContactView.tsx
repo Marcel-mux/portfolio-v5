@@ -132,6 +132,7 @@ export function ContactView({ exiting, enterReady, onNotify }: ContactViewProps)
 
   useEffect(() => {
     if (!exiting || !shellRef.current) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const nodes = shellRef.current.querySelectorAll('.display-title, .mask-inner');
     const tween = gsap.to(nodes, { y: -8, opacity: 0, duration: 0.22, stagger: 0.01, ease: 'power2.in' });
     return () => {
@@ -140,15 +141,45 @@ export function ContactView({ exiting, enterReady, onNotify }: ContactViewProps)
   }, [exiting]);
 
   const handleCopyEmail = async () => {
-    try {
-      await navigator.clipboard.writeText(SITE_META.email);
-      setCopied(true);
-      onNotify?.(`EMAIL COPIED — ${SITE_META.email.toUpperCase()}`);
-      window.setTimeout(() => setCopied(false), 2200);
-    } catch {
-      setCopied(false);
-      onNotify?.('COPY UNAVAILABLE — SELECT EMAIL');
+    const label = `EMAIL COPIED — ${SITE_META.email.toUpperCase()}`;
+    const fallbackCopy = () => {
+      const ta = document.createElement('textarea');
+      ta.value = SITE_META.email;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch {
+        ok = false;
+      }
+      document.body.removeChild(ta);
+      if (ok) {
+        setCopied(true);
+        onNotify?.(label);
+        window.setTimeout(() => setCopied(false), 2200);
+      } else {
+        setCopied(false);
+        onNotify?.('COPY UNAVAILABLE — SELECT EMAIL');
+      }
+    };
+
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(SITE_META.email);
+        setCopied(true);
+        onNotify?.(label);
+        window.setTimeout(() => setCopied(false), 2200);
+        return;
+      } catch {
+        fallbackCopy();
+        return;
+      }
     }
+    fallbackCopy();
   };
 
   return (

@@ -28,15 +28,15 @@ export function App() {
   const [activeView, setActiveView] = useState<ViewKey>(initial.view);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(initial.projectIdx);
   const [origin, setOrigin] = useState<TileOrigin | null>(null);
-  const [hoveredAura, setHoveredAura] = useState<string>(PROJECTS[0].aura);
+  const [hoveredAura, setHoveredAura] = useState<string>(
+    initial.projectIdx !== null ? PROJECTS[initial.projectIdx].aura : PROJECTS[0].aura
+  );
   const [bootRevealing, setBootRevealing] = useState(false);
   const [bootDone, setBootDone] = useState(false);
   const [curtainCount, setCurtainCount] = useState(0);
   const [curtainTarget, setCurtainTarget] = useState<ViewKey>('work');
   const [transitionMode, setTransitionMode] = useState<TransitionMode>('shutter');
-  const [flashCount, setFlashCount] = useState(0);
   const [phase, setPhase] = useState<'idle' | 'exiting' | 'covered' | 'entering'>('idle');
-  const [navInverted, setNavInverted] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const pendingViewRef = useRef<ViewKey | null>(null);
@@ -46,6 +46,10 @@ export function App() {
   useEffect(() => {
     const onHashChange = () => {
       const parsed = parseHash();
+      setOrigin(null);
+      if (parsed.projectIdx !== null) {
+        setHoveredAura(PROJECTS[parsed.projectIdx].aura);
+      }
       setActiveView(parsed.view);
       setSelectedIndex(parsed.projectIdx);
     };
@@ -129,10 +133,6 @@ export function App() {
     window.history.replaceState(null, '', '#work');
   }, []);
 
-  const handleTriggerFlash = useCallback(() => {
-    setFlashCount((n) => n + 1);
-  }, []);
-
   const isExiting = phase === 'exiting';
   const enterReady = bootRevealing && (phase === 'entering' || phase === 'idle');
   const activeProject = selectedIndex !== null ? PROJECTS[selectedIndex] : null;
@@ -158,7 +158,7 @@ export function App() {
 
       <NavBar
         activeView={activeView}
-        inverted={navInverted || isLightDetail}
+        inverted={isLightDetail}
         onSelect={navigateTo}
       />
 
@@ -191,7 +191,6 @@ export function App() {
           exitingView={isExiting}
           onChangeIndex={handleChangeProject}
           onClose={handleCloseProject}
-          onTriggerFlash={handleTriggerFlash}
         />
       )}
 
@@ -199,10 +198,8 @@ export function App() {
         triggerId={curtainCount}
         targetView={curtainTarget}
         mode={transitionMode}
-        flashTrigger={flashCount}
         onMidpoint={handleCurtainMidpoint}
         onPhaseChange={handlePhaseChange}
-        onInvertFlash={setNavInverted}
       />
 
       <Toast message={toastMsg} tone={isLightDetail ? 'light' : 'dark'} />

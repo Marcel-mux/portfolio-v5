@@ -5,6 +5,8 @@
   --bg-light: #ffffff;
   --bg-surface: #0b0a0d;
   --bg-surface-elevated: #141217;
+  --detail-bg-dark: #0b0c0f;
+  --detail-bg-light: #ffffff;
 
   /* Thematic Curtain Colors (exact INFINITI HTML palette) */
   --curtain-about: #4a2c11;
@@ -50,5 +52,6 @@
   --z-curtain: 115;
   --z-shutter: 120;
   --z-toast: 150;
+  --z-grain: 165;
   --z-boot: 180;
 }

@@ -20,10 +20,10 @@ interface Palette {
 const VIEW_PALETTES: Record<ViewKey, Palette> = {
   work: {
     base: [0.0, 0.0, 0.0],
-    mid: [0.026, 0.032, 0.046],
-    glow: [0.16, 0.20, 0.28],
-    accent: [0.11, 0.16, 0.26],
-    intensity: 0.44,
+    mid: [0.018, 0.018, 0.024],
+    glow: [0.075, 0.08, 0.10],
+    accent: [0.055, 0.062, 0.082],
+    intensity: 0.22,
   },
   about: {
     base: [0.028, 0.014, 0.006],
@@ -254,9 +254,14 @@ export function FluidShaderBg({ view, auraColor, detailOpen = false }: FluidShad
     let rafId = 0;
     let lastTime = performance.now();
     let elapsed = 4.2;
+    let pageVisible = !document.hidden;
 
     const renderFrame = (now: number) => {
-      const dt = Math.min(0.05, (now - lastTime) * 0.001);
+      if (!pageVisible) {
+        rafId = 0;
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));
       lastTime = now;
       if (!prefersReduced) {
         elapsed += dt;
@@ -271,14 +276,14 @@ export function FluidShaderBg({ view, auraColor, detailOpen = false }: FluidShad
       if ((s.view === 'work' || s.detailOpen) && s.auraColor) {
         const auraRgb = parseCssColorToRgb(s.auraColor, basePal.accent);
         targetAccent = [
-          basePal.accent[0] * 0.25 + auraRgb[0] * 0.95,
-          basePal.accent[1] * 0.25 + auraRgb[1] * 0.95,
-          basePal.accent[2] * 0.25 + auraRgb[2] * 0.95,
+          basePal.accent[0] * 0.62 + auraRgb[0] * 0.30,
+          basePal.accent[1] * 0.62 + auraRgb[1] * 0.30,
+          basePal.accent[2] * 0.62 + auraRgb[2] * 0.30,
         ];
         targetGlow = [
-          basePal.glow[0] * 0.55 + auraRgb[0] * 0.65,
-          basePal.glow[1] * 0.55 + auraRgb[1] * 0.65,
-          basePal.glow[2] * 0.55 + auraRgb[2] * 0.65,
+          basePal.glow[0] * 0.68 + auraRgb[0] * 0.24,
+          basePal.glow[1] * 0.68 + auraRgb[1] * 0.24,
+          basePal.glow[2] * 0.68 + auraRgb[2] * 0.24,
         ];
       }
 
@@ -306,8 +311,26 @@ export function FluidShaderBg({ view, auraColor, detailOpen = false }: FluidShad
 
       if (!prefersReduced) {
         rafId = window.requestAnimationFrame(renderFrame);
+      } else {
+        rafId = 0;
       }
     };
+
+    const onVisibilityChange = () => {
+      pageVisible = !document.hidden;
+      if (pageVisible) {
+        lastTime = performance.now();
+        if (!prefersReduced && rafId === 0) {
+          rafId = window.requestAnimationFrame(renderFrame);
+        } else if (prefersReduced) {
+          renderFrame(lastTime);
+        }
+      } else if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     renderOnceRef.current = () => {
       if (prefersReduced) renderFrame(performance.now());
@@ -317,7 +340,8 @@ export function FluidShaderBg({ view, auraColor, detailOpen = false }: FluidShad
 
     return () => {
       renderOnceRef.current = null;
-      window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onPointerMove);
       if (gl.canvas.parentNode === container) {
