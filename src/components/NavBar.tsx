@@ -1,57 +1,79 @@
-import type { ViewKey } from '../data/portfolio';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, Menu, X } from 'lucide-react';
+import { Mark } from './Brand';
 
-interface NavBarProps {
-  activeView: ViewKey;
-  inverted: boolean;
-  onSelect: (view: ViewKey) => void;
-}
+const sections = ['Home', 'Work', 'About', 'Contact'];
 
-const ITEMS: Array<{ key: ViewKey; label: string }> = [
-  { key: 'about', label: 'ABOUT' },
-  { key: 'work', label: 'WORK' },
-  { key: 'contact', label: 'CONTACT' },
-];
+export function NavBar() {
+  const [active, setActive] = useState('home');
+  const [scrolled, setScrolled] = useState(false);
+  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
 
-export function NavBar({ activeView, inverted, onSelect }: NavBarProps) {
+  useEffect(() => {
+    const anchors = sections.map((s) => document.getElementById(s.toLowerCase())!);
+    function update() {
+      const last = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+      const visible = anchors.filter((el) => el.getBoundingClientRect().top <= window.innerHeight * 0.4);
+      setActive(last ? 'contact' : (visible.at(-1)?.id ?? 'home'));
+      setScrolled(window.scrollY > 28);
+    }
+    update();
+    window.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+
   return (
-    <header className={`top-nav${inverted ? ' is-inverted' : ''}`}>
-      <button
-        type="button"
-        className="nav-brand"
-        aria-label="Return to 3D Work Space"
-        onClick={() => onSelect('work')}
-      >
-        <svg
-          className="nav-mark"
-          viewBox="6 12 52 40"
-          fill="currentColor"
-          aria-hidden="true"
-          focusable="false"
+    <header
+      className={`header ${scrolled ? 'scrolled' : ''} ${open ? 'expanded' : ''}`}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          setOpen(false);
+          toggle.current?.focus();
+        }
+      }}
+    >
+      <div className="page header-inner">
+        <a href="#home" aria-label="Marcelino Turangan home" onClick={() => setOpen(false)}>
+          <Mark />
+        </a>
+        <button
+          className="menu-button"
+          ref={toggle}
+          aria-expanded={open}
+          aria-controls="navigation"
+          aria-label={open ? 'Close menu' : 'Open menu'}
+          onClick={() => setOpen(!open)}
         >
-          <path d="M6 52V12h11l12 18v20L17 32v20H6Z" />
-          <path d="M58 52V12H47L35 30v20l12-18v20h11Z" />
-        </svg>
-        <span className="nav-brand__label">MARCEL // ARCHIVE</span>
-      </button>
-
-      <nav aria-label="Primary navigation" className="top-nav__bracket">
-        <span className="top-nav__glyph" aria-hidden="true">[</span>
-        {ITEMS.map((item) => {
-          const active = activeView === item.key;
-          return (
-            <button
-              key={item.key}
-              type="button"
-              className={`top-nav__item${active ? ' is-active' : ''}`}
-              aria-current={active ? 'page' : undefined}
-              onClick={() => onSelect(item.key)}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-        <span className="top-nav__glyph" aria-hidden="true">]</span>
-      </nav>
+          {open ? <X /> : <Menu />}
+        </button>
+        <nav id="navigation" aria-label="Main">
+          {sections.map((section) => {
+            const id = section.toLowerCase();
+            return (
+              <a
+                key={id}
+                href={'#' + id}
+                onClick={() => setOpen(false)}
+                aria-current={active === id ? 'location' : undefined}
+              >
+                {section}
+              </a>
+            );
+          })}
+        </nav>
+        <a className="talk pill" href="#contact" onClick={() => setOpen(false)}>
+          Let’s talk <ArrowUpRight size={18} />
+        </a>
+      </div>
+      <div className="scroll-progress" aria-hidden="true" />
     </header>
   );
 }

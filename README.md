@@ -1,32 +1,32 @@
-# MARCEL — Spatial Works & Systems
+# Marcelino Turangan — Portfolio
 
-Swiss editorial, dark-mode brutalist interactive portfolio built as a 3D infinite spatial archive showcasing Marcelino M. Turangan's Linux infrastructure, autonomous AI agents, and full-stack web / PWA projects.
-
-## Stack
-
-- **Framework:** React 19 + TypeScript + Vite 6
-- **Animation:** GSAP 3.15 (`timeline`, `SplitText`, `Flip`)
-- **WebGL Shader:** OGL (`FluidShaderBg` domain-warped FBM gradient shader)
-- **Typography:** `@fontsource/archivo-black` & `@fontsource/space-mono` (self-hosted)
-
-## Features
-
-- **Minimal Name Preloader:** Masked character reveal (`MARCELT`) opening directly into `About`.
-- **3D Infinite Spatial Gallery (`WORK`):** 15 full-sized plates wrapping infinitely across `X`, `Y`, and `Z` with frame-rate-independent Lerp damping, organic drift, dynamic Depth-of-Field blur, boxed glass HUD controls (`- Z`, `+ Z`, `RESET`, `OPEN 01`), and minimal external leader-line callouts (capped to 2–3 distinct projects at a time).
-- **Transitions:** Center-line open-window shutter (`WORK/DETAIL ↔ ABOUT/CONTACT`), full-viewport 2-way curtain wipe (`ABOUT ↔ CONTACT` & `PREV/NEXT` in project detail), shared-element `GSAP Flip` zoom-to-view, masked `SplitText` reveals, and brief chromatic fringe accents.
-- **Adaptive Light/Dark Detail View:** Fullscreen wireframe lightbox stage with expandable `[ INFO ]` case-study drawer, keyboard/swipe navigation, and automatic light-mode inversion for bright monochrome projects (`07 — SWARM`).
-- **Accessibility & Motion:** Real accessible DOM `<button>` controls, keyboard shortcuts (`Arrow` keys, `+`/`-`, `0`/`R` reset, `Escape`), and full `prefers-reduced-motion` support.
+A React 19, TypeScript and Vite portfolio for Marcelino’s web, AI and Linux projects. The landing page uses his portrait, a textured orange print and an animated SVG wordmark. Fonts are served locally through Fontsource.
 
 ## Development
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-## Production Build
+## Production
 
 ```bash
 npm run build
 npm run preview
 ```
+
+The build type-checks the application and outputs static files in `dist/`. The web app manifest and service worker are enabled in production.
+
+## Editing the portfolio
+
+- Update projects, screenshots, external links and contact details in `src/data/portfolio.ts`. Keep each slug stable to preserve shared project links.
+- Store project covers in `public/assets/posters/` and supporting images in `public/assets/frames/`.
+- The introduction and biography are in `Hero.tsx` and `AboutView.tsx` under `src/components/`. The hero cutout and original photograph are separate assets.
+
+## Navigation
+
+- The main sections use `#home`, `#work`, `#about` and `#contact`.
+- Open a project from the grid, list or 3D gallery. Each project has a shareable `#work/<slug>` URL. Use the left and right arrow keys or swipe across the image to switch projects. Select a thumbnail to inspect a screenshot.
+- In `#gallery`, drag or use the arrow keys to pan. Scroll, pinch or press + and - to zoom. Press R or 0 to reset. Automatic movement starts paused when reduced motion is enabled.
+- Escape closes the active project or gallery.

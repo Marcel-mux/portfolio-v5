@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "MARCEL — Spatial Works & Systems",
+  "name": "Marcelino Turangan — Developer & Linux Sysadmin",
   "short_name": "MARCEL",
-  "description": "Marcelino M. Turangan — Linux infrastructure, autonomous AI agents, and full-stack web & PWA engineering presented as an interactive spatial archive.",
+  "description": "Independent developer and Linux sysadmin based in Nusantara, Indonesia. Explore my self-hosted AI systems, autonomous agents, web apps and infrastructure.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#0e0e0e",
+  "theme_color": "#0e0e0e",
   "categories": ["portfolio", "technology"],
   "icons": [
     {
