@@ -1,221 +1,199 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { PROJECTS, type ViewKey } from './data/portfolio';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavBar } from './components/NavBar';
-import { HairlineFrame } from './components/HairlineFrame';
-import { BootSequence } from './components/BootSequence';
-import { CurtainTransition, type TransitionMode } from './components/CurtainTransition';
-import { FluidShaderBg } from './components/FluidShaderBg';
-import { SpatialGallery, type TileOrigin } from './components/SpatialGallery';
-import { DetailView } from './components/DetailView';
+import { Hero } from './components/Hero';
+import { Ticker } from './components/Ticker';
+import { Work } from './components/Work';
 import { AboutView } from './components/AboutView';
 import { ContactView } from './components/ContactView';
-import { Toast } from './components/Toast';
+import { SpatialGallery } from './components/SpatialGallery';
+import { DetailView } from './components/DetailView';
+import { Preloader, type BootPhase } from './components/Preloader';
+import { PROJECTS } from './data/portfolio';
+import { prefersReducedMotion, useRevealObserver, useScrollMotion } from './lib/motion';
 
-function parseHash(): { view: ViewKey; projectIdx: number | null } {
-  const raw = window.location.hash.replace(/^#/, '').trim().toLowerCase();
-  if (raw === 'work') return { view: 'work', projectIdx: null };
-  if (raw === 'contact') return { view: 'contact', projectIdx: null };
-  if (raw.startsWith('work/')) {
-    const slug = raw.slice(5);
-    const idx = PROJECTS.findIndex((p) => p.slug === slug);
-    return { view: 'work', projectIdx: idx >= 0 ? idx : null };
-  }
-  return { view: 'about', projectIdx: null };
+function projectFromHash() {
+  return PROJECTS.findIndex((project) => location.hash.toLowerCase() === '#work/' + project.slug);
 }
 
-export function App() {
-  const initial = parseHash();
-  const [activeView, setActiveView] = useState<ViewKey>(initial.view);
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(initial.projectIdx);
-  const [origin, setOrigin] = useState<TileOrigin | null>(null);
-  const [hoveredAura, setHoveredAura] = useState<string>(PROJECTS[0].aura);
-  const [bootRevealing, setBootRevealing] = useState(false);
-  const [bootDone, setBootDone] = useState(false);
-  const [curtainCount, setCurtainCount] = useState(0);
-  const [curtainTarget, setCurtainTarget] = useState<ViewKey>('work');
-  const [transitionMode, setTransitionMode] = useState<TransitionMode>('shutter');
-  const [flashCount, setFlashCount] = useState(0);
-  const [phase, setPhase] = useState<'idle' | 'exiting' | 'covered' | 'entering'>('idle');
-  const [navInverted, setNavInverted] = useState(false);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+function isModalDeepLink() {
+  const hash = location.hash.toLowerCase();
+  return hash === '#gallery' || hash.startsWith('#work/') || !!history.state?.fromGallery;
+}
 
-  const pendingViewRef = useRef<ViewKey | null>(null);
-  const isTransitioningRef = useRef(false);
-  const toastTimerRef = useRef<number | null>(null);
+function isSectionDeepLink() {
+  const hash = location.hash.toLowerCase();
+  return hash.length > 1 && hash !== '#home';
+}
 
-  useEffect(() => {
-    const onHashChange = () => {
-      const parsed = parseHash();
-      setActiveView(parsed.view);
-      setSelectedIndex(parsed.projectIdx);
-    };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
-    };
-  }, []);
-
-  const showToast = useCallback((message: string) => {
-    setToastMsg(message);
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToastMsg(null);
-      toastTimerRef.current = null;
-    }, 2400);
-  }, []);
-
-  const navigateTo = useCallback(
-    (target: ViewKey) => {
-      if (target === activeView && selectedIndex === null) return;
-      if (isTransitioningRef.current) return;
-
-      isTransitioningRef.current = true;
-      pendingViewRef.current = target;
-      const isModalSwap =
-        selectedIndex === null &&
-        ((activeView === 'about' && target === 'contact') ||
-          (activeView === 'contact' && target === 'about'));
-      setTransitionMode(isModalSwap ? 'curtain' : 'shutter');
-      setCurtainTarget(target);
-      setCurtainCount((n) => n + 1);
-    },
-    [activeView, selectedIndex]
+export default function App() {
+  const [index, setIndex] = useState(projectFromHash);
+  const [renderedIndex, setRenderedIndex] = useState(() => projectFromHash());
+  const [stepDir, setStepDir] = useState<-1 | 0 | 1>(0);
+  const [gallery, setGallery] = useState(location.hash === '#gallery' || !!history.state?.fromGallery);
+  const [renderGallery, setRenderGallery] = useState(
+    () => location.hash === '#gallery' || !!history.state?.fromGallery,
   );
+  // Skip the preloader on modal deep links (#gallery, #work/<slug>) because top-layer <dialog> sits above it.
+  const [bootPhase, setBootPhase] = useState<BootPhase>(() =>
+    prefersReducedMotion() || isModalDeepLink() ? 'ready' : 'loading',
+  );
+  const [fastBoot] = useState(isSectionDeepLink);
+  const details = useRef<HTMLDialogElement>(null);
+  const spatial = useRef<HTMLDialogElement>(null);
+  const showProject = index !== -1;
 
-  // Swap view safely while fully covered behind opaque shutter / curtain
-  const handleCurtainMidpoint = useCallback(() => {
-    const target = pendingViewRef.current;
-    if (!target) return;
-    pendingViewRef.current = null;
-    setSelectedIndex(null);
-    setOrigin(null);
-    setActiveView(target);
-    window.history.replaceState(null, '', target === 'work' ? '#work' : `#${target}`);
+  useScrollMotion();
+  useRevealObserver(bootPhase);
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.boot = bootPhase;
+  }, [bootPhase]);
+
+  useLayoutEffect(() => {
+    const sync = () => {
+      setStepDir(0);
+      setIndex(projectFromHash());
+      setGallery(location.hash === '#gallery' || !!history.state?.fromGallery);
+    };
+    // The browser can resolve the fragment before React mounts the page.
+    const hash = location.hash.slice(1).toLowerCase();
+    const section = hash === 'gallery' || hash.startsWith('work/') ? 'work' : hash;
+    if (section) document.getElementById(section)?.scrollIntoView({ behavior: 'instant' });
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
   }, []);
 
-  // Unlock transition strictly when GSAP timeline truly finishes ('idle')
-  const handlePhaseChange = useCallback((nextPhase: 'idle' | 'exiting' | 'covered' | 'entering') => {
-    setPhase(nextPhase);
-    if (nextPhase === 'idle') {
-      isTransitioningRef.current = false;
+  // Keep dialog content mounted briefly while the native CSS exit transition finishes.
+  useEffect(() => {
+    if (showProject) {
+      setRenderedIndex(index);
+      return;
     }
+    const id = window.setTimeout(() => setRenderedIndex(-1), prefersReducedMotion() ? 0 : 280);
+    return () => window.clearTimeout(id);
+  }, [showProject, index]);
+
+  useEffect(() => {
+    if (gallery) {
+      setRenderGallery(true);
+      return;
+    }
+    const id = window.setTimeout(() => setRenderGallery(false), prefersReducedMotion() ? 0 : 280);
+    return () => window.clearTimeout(id);
+  }, [gallery]);
+
+  useLayoutEffect(() => {
+    const galleryDialog = spatial.current!;
+    const detailDialog = details.current!;
+    if (!showProject) detailDialog.close();
+    if (gallery && !galleryDialog.open) galleryDialog.showModal();
+    if (!gallery) galleryDialog.close();
+    if (showProject) {
+      if (!detailDialog.open) detailDialog.showModal();
+      detailDialog.scrollTop = 0;
+      detailDialog.querySelector('button')?.focus({ preventScroll: true });
+    }
+  }, [gallery, showProject, index]);
+
+  useEffect(() => {
+    const title = document.title;
+    if (showProject) document.title = PROJECTS[index].fullTitle + ' — Marcelino Turangan';
+    return () => {
+      document.title = title;
+    };
+  }, [index, showProject]);
+
+  const handleRevealStart = useCallback(() => {
+    setBootPhase('revealing');
   }, []);
 
-  const handleOpenProject = useCallback((idx: number, tileOrigin: TileOrigin | null) => {
-    setOrigin(tileOrigin);
-    setHoveredAura(PROJECTS[idx].aura);
-    setSelectedIndex(idx);
-    window.history.replaceState(null, '', `#work/${PROJECTS[idx].slug}`);
+  const handleBootComplete = useCallback(() => {
+    setBootPhase('ready');
   }, []);
 
-  const handleChangeProject = useCallback((idx: number) => {
-    setOrigin(null);
-    setHoveredAura(PROJECTS[idx].aura);
-    setSelectedIndex(idx);
-    window.history.replaceState(null, '', `#work/${PROJECTS[idx].slug}`);
-  }, []);
+  function openGallery() {
+    history.pushState({ overlay: true }, '', '#gallery');
+    setGallery(true);
+  }
 
-  const handleCloseProject = useCallback(() => {
-    setSelectedIndex(null);
-    setOrigin(null);
-    window.history.replaceState(null, '', '#work');
-  }, []);
+  function openProject(next: number) {
+    setStepDir(0);
+    history.pushState({ overlay: true, fromGallery: gallery }, '', '#work/' + PROJECTS[next].slug);
+    setIndex(next);
+  }
 
-  const handleTriggerFlash = useCallback(() => {
-    setFlashCount((n) => n + 1);
-  }, []);
+  function step(offset: number) {
+    setStepDir(offset >= 0 ? 1 : -1);
+    const next = (index + offset + PROJECTS.length) % PROJECTS.length;
+    history.replaceState(history.state, '', '#work/' + PROJECTS[next].slug);
+    setIndex(next);
+  }
 
-  const isExiting = phase === 'exiting';
-  const enterReady = bootRevealing && (phase === 'entering' || phase === 'idle');
-  const activeProject = selectedIndex !== null ? PROJECTS[selectedIndex] : null;
-  const activeAura = activeProject ? activeProject.aura : hoveredAura;
-  const isLightDetail = activeProject?.theme === 'light';
-  const galleryMode: 'interactive' | 'ambient' | 'paused' =
-    selectedIndex !== null ? 'paused' : activeView === 'work' ? 'interactive' : 'ambient';
+  function close() {
+    if (history.state?.overlay) {
+      history.back();
+    } else {
+      history.replaceState(null, '', '#work');
+      setGallery(false);
+      setIndex(-1);
+      setStepDir(0);
+      document.getElementById('work')?.scrollIntoView({ behavior: 'instant' });
+    }
+  }
 
   return (
-    <div className="app-shell">
-      <FluidShaderBg
-        view={activeView}
-        auraColor={activeAura}
-        detailOpen={selectedIndex !== null}
-      />
-
-      <div className="film-grain" aria-hidden="true" />
-
-      <HairlineFrame
-        tone={isLightDetail ? 'light' : 'dark'}
-        viewKey={`${activeView}-${selectedIndex ?? 'grid'}`}
-      />
-
-      <NavBar
-        activeView={activeView}
-        inverted={navInverted || isLightDetail}
-        onSelect={navigateTo}
-      />
-
-      <main id="main-content" className="view-root">
-        <SpatialGallery
-          onOpenProject={handleOpenProject}
-          onHoverAura={setHoveredAura}
-          onResetToast={() => showToast('CAMERA RESET TO ORIGIN')}
-          mode={galleryMode}
-          instantAmbient={phase === 'covered' || phase === 'entering'}
-          entering={phase === 'entering'}
-          ready={bootRevealing}
+    <>
+      {bootPhase !== 'ready' && (
+        <Preloader
+          phase={bootPhase}
+          fast={fastBoot}
+          onRevealStart={handleRevealStart}
+          onComplete={handleBootComplete}
         />
-        {activeView === 'about' && (
-          <AboutView exiting={isExiting} enterReady={enterReady} />
+      )}
+      <NavBar />
+      <main id="main-content">
+        <Hero />
+        <Ticker />
+        <Work openProject={openProject} openGallery={openGallery} />
+        <AboutView />
+      </main>
+      <ContactView />
+      <dialog
+        ref={spatial}
+        aria-label="3D gallery"
+        onCancel={(e) => {
+          e.preventDefault();
+          close();
+        }}
+      >
+        {renderGallery && (
+          <SpatialGallery paused={!gallery || showProject} openProject={openProject} close={close} />
         )}
-        {activeView === 'contact' && (
-          <ContactView
-            exiting={isExiting}
-            enterReady={enterReady}
-            onNotify={showToast}
+      </dialog>
+      <dialog
+        ref={details}
+        aria-labelledby="project-title"
+        onCancel={(e) => {
+          e.preventDefault();
+          close();
+        }}
+        onKeyDown={(event) => {
+          if (event.altKey || event.ctrlKey || event.metaKey) return;
+          if (event.key === 'ArrowRight') step(1);
+          if (event.key === 'ArrowLeft') step(-1);
+        }}
+      >
+        {renderedIndex !== -1 && (
+          <DetailView
+            key={renderedIndex}
+            index={renderedIndex}
+            direction={stepDir}
+            close={close}
+            step={step}
           />
         )}
-      </main>
-
-      {selectedIndex !== null && (
-        <DetailView
-          projects={PROJECTS}
-          index={selectedIndex}
-          origin={origin}
-          exitingView={isExiting}
-          onChangeIndex={handleChangeProject}
-          onClose={handleCloseProject}
-          onTriggerFlash={handleTriggerFlash}
-        />
-      )}
-
-      <CurtainTransition
-        triggerId={curtainCount}
-        targetView={curtainTarget}
-        mode={transitionMode}
-        flashTrigger={flashCount}
-        onMidpoint={handleCurtainMidpoint}
-        onPhaseChange={handlePhaseChange}
-        onInvertFlash={setNavInverted}
-      />
-
-      <Toast message={toastMsg} tone={isLightDetail ? 'light' : 'dark'} />
-
-      {!bootDone && (
-        <BootSequence
-          onRevealStart={() => setBootRevealing(true)}
-          onComplete={() => setBootDone(true)}
-        />
-      )}
-    </div>
+      </dialog>
+    </>
   );
 }
-
-export default App;

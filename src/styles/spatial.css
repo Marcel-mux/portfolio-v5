@@ -1,0 +1,82 @@
+.gallery {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.spatial-stage {
+  position: relative;
+  flex: 1;
+  overflow: clip;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  background:
+    radial-gradient(circle, #ffffff25 0.7px, transparent 1px) 0 0 / 22px 22px,
+    radial-gradient(ellipse, #30231d, #100f0e 74%);
+}
+.spatial-stage:active {
+  cursor: grabbing;
+}
+.spatial-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid #ffffff40;
+  opacity: 0;
+}
+.spatial-card:is(:hover, :focus-visible) {
+  border-color: var(--orange);
+  filter: none !important;
+}
+.spatial-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.spatial-card span {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  padding: 4px 8px;
+  background: var(--dark);
+  color: var(--paper);
+  font-weight: 550;
+  transform-origin: left bottom;
+  transform: scale(var(--label-scale));
+  opacity: var(--label-opacity);
+  width: max-content;
+  max-width: calc((100% - 20px) / var(--label-scale));
+  font-size: 12px;
+  text-align: left;
+  border-radius: 3px;
+  pointer-events: none;
+}
+.spatial-card:hover span {
+  color: var(--orange);
+}
+.gallery-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px var(--gutter);
+}
+.gallery-controls span {
+  margin-right: auto;
+}
+@media (max-width: 680px) {
+  .gallery-controls {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .gallery-controls span {
+    width: 100%;
+    text-align: center;
+    font-size: 10px;
+  }
+}
+.spatial-card:is(:hover, :focus-visible) span {
+  opacity: 1;
+}

@@ -9,10 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fontsource/archivo-black": "^5.3.1",
-    "@fontsource/space-mono": "^5.3.1",
-    "gsap": "^3.13.0",
-    "ogl": "^1.0.11",
+    "@fontsource-variable/geist": "^6.0.0",
+    "@fontsource/anton": "^6.0.0",
+    "@fontsource/ibm-plex-mono": "^6.0.0",
+    "lucide-react": "^1.96.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
